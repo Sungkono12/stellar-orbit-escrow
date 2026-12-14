@@ -15,8 +15,8 @@ especially for cross-border freelancers who today choose between expensive
 platforms (10–20% fees) and trusting a stranger.
 
 - **Live demo (testnet dashboard):** https://sungkono12.github.io/stellar-orbit-escrow/
-- **Contract (testnet):** `CONTRACT_ID_PLACEHOLDER`
-  ([stellar.expert](https://stellar.expert/explorer/testnet/contract/CONTRACT_ID_PLACEHOLDER))
+- **Contract (testnet):** `CCATGYXBBSFR45W464K6N2IFYHIRCED7DMH7D4HEWZRJHGUGVIBKJO5T`
+  ([stellar.expert](https://stellar.expert/explorer/testnet/contract/CCATGYXBBSFR45W464K6N2IFYHIRCED7DMH7D4HEWZRJHGUGVIBKJO5T))
 - **Hackathon:** Stellar Hacks: Full Orbit 2026 (DoraHacks)
 
 ## How it works

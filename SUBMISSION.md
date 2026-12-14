@@ -8,8 +8,8 @@ lock, release, refund, or split a dispute, with no admin key.
 **Links**
 - Repo: https://github.com/Sungkono12/stellar-orbit-escrow
 - Live demo: https://sungkono12.github.io/stellar-orbit-escrow/
-- Contract (testnet): CONTRACT_ID_PLACEHOLDER
-- Explorer: https://stellar.expert/explorer/testnet/contract/CONTRACT_ID_PLACEHOLDER
+- Contract (testnet): CCATGYXBBSFR45W464K6N2IFYHIRCED7DMH7D4HEWZRJHGUGVIBKJO5T
+- Explorer: https://stellar.expert/explorer/testnet/contract/CCATGYXBBSFR45W464K6N2IFYHIRCED7DMH7D4HEWZRJHGUGVIBKJO5T
 - Demo txs: DEMO_TXS_PLACEHOLDER
 
 ## What it does
