@@ -10,7 +10,7 @@ lock, release, refund, or split a dispute, with no admin key.
 - Live demo: https://sungkono12.github.io/stellar-orbit-escrow/
 - Contract (testnet): CCATGYXBBSFR45W464K6N2IFYHIRCED7DMH7D4HEWZRJHGUGVIBKJO5T
 - Explorer: https://stellar.expert/explorer/testnet/contract/CCATGYXBBSFR45W464K6N2IFYHIRCED7DMH7D4HEWZRJHGUGVIBKJO5T
-- Demo txs: DEMO_TXS_PLACEHOLDER
+- Demo txs: create+release/dispute/resolve demo txs on client account https://stellar.expert/explorer/testnet/account/GBJLM736P7BT4YH6WGL2CKTB7B47DZTP6UAHMKMZNWHGU6TR4Q6OTXFY (latest dab8fc8de0fd9a2f930c077a4a1886a10ccdf43fbe864f18d893a65ef1097638)
 
 ## What it does
 
