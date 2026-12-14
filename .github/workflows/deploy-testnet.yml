@@ -1,0 +1,101 @@
+name: Deploy OrbitTide to Stellar testnet
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust + wasm target
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustup target add wasm32v1-none
+
+      - name: Install Stellar CLI 30.0.1
+        run: |
+          curl -fsSL -o /tmp/stellar.tar.gz \
+            https://github.com/stellar/stellar-cli/releases/download/v30.0.1/stellar-cli-30.0.1-x86_64-unknown-linux-gnu.tar.gz
+          tar -xzf /tmp/stellar.tar.gz -C /tmp
+          sudo cp "$(find /tmp -name stellar -type f | head -1)" /usr/local/bin/stellar
+          stellar --version
+
+      - name: Unit tests
+        run: cargo test
+
+      - name: Build contract
+        run: stellar contract build
+
+      - name: Deploy + demo escrows on testnet
+        env:
+          TOKEN: CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC
+        run: |
+          set -euo pipefail
+          for n in alice bob carol; do
+            stellar keys generate $n --network testnet --fund
+          done
+          ALICE=$(stellar keys address alice)
+          BOB=$(stellar keys address bob)
+          CAROL=$(stellar keys address carol)
+          CONTRACT_ID=$(stellar contract deploy \
+            --wasm target/wasm32v1-none/release/orbit_escrow.wasm \
+            --source-account alice --network testnet --alias orbit_escrow)
+          echo "CONTRACT_ID=$CONTRACT_ID"
+          DEADLINE=$(( $(date +%s) + 604800 ))
+
+          # Escrow 1: happy path, released
+          stellar contract invoke --id "$CONTRACT_ID" --source alice --network testnet -- \
+            create --client "$ALICE" --freelancer "$BOB" --arbiter "$CAROL" \
+            --token "$TOKEN" --amount 100000000 --deadline "$DEADLINE" \
+            --memo "Milestone 1: landing page (released demo)"
+          stellar contract invoke --id "$CONTRACT_ID" --source alice --network testnet -- \
+            release --id 1
+
+          # Escrow 2: dispute, arbiter splits 75/25
+          stellar contract invoke --id "$CONTRACT_ID" --source alice --network testnet -- \
+            create --client "$ALICE" --freelancer "$BOB" --arbiter "$CAROL" \
+            --token "$TOKEN" --amount 400000000 --deadline "$DEADLINE" \
+            --memo "Half-finished site (dispute demo)"
+          stellar contract invoke --id "$CONTRACT_ID" --source bob --network testnet -- \
+            dispute --id 2 --caller "$BOB"
+          stellar contract invoke --id "$CONTRACT_ID" --source carol --network testnet -- \
+            resolve --id 2 --freelancer-bps 7500
+
+          # Escrow 3: left funded so the dashboard shows a live escrow
+          stellar contract invoke --id "$CONTRACT_ID" --source alice --network testnet -- \
+            create --client "$ALICE" --freelancer "$BOB" --arbiter "$CAROL" \
+            --token "$TOKEN" --amount 250000000 --deadline "$DEADLINE" \
+            --memo "Milestone 2: API integration (live)"
+
+          stellar contract invoke --id "$CONTRACT_ID" --source alice --network testnet -- count
+          stellar contract invoke --id "$CONTRACT_ID" --source alice --network testnet -- get --id 3
+
+          {
+            echo "# Testnet deployment"
+            echo
+            echo "- Contract ID: \`$CONTRACT_ID\`"
+            echo "- Explorer: https://stellar.expert/explorer/testnet/contract/$CONTRACT_ID"
+            echo "- Client (alice): \`$ALICE\`"
+            echo "- Freelancer (bob): \`$BOB\`"
+            echo "- Arbiter (carol): \`$CAROL\`"
+            echo "- Token: native XLM SAC \`$TOKEN\`"
+            echo "- Demo escrows: #1 released (10 XLM), #2 dispute resolved 75/25 (40 XLM), #3 funded/live (25 XLM)"
+            echo "- Deployed: $(date -u +%FT%TZ) via GitHub Actions run $GITHUB_RUN_ID"
+          } > DEPLOYMENT.md
+          cat DEPLOYMENT.md >> "$GITHUB_STEP_SUMMARY"
+          echo "CONTRACT_ID=$CONTRACT_ID" >> "$GITHUB_ENV"
+
+      - name: Commit deployment info + wire dashboard/README
+        run: |
+          sed -i "s/CONTRACT_ID_PLACEHOLDER/$CONTRACT_ID/g" README.md SUBMISSION.md web/index.html docs/index.html
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add DEPLOYMENT.md README.md SUBMISSION.md web/index.html docs/index.html
+          git commit -m "Deploy OrbitTide escrow to Stellar testnet ($CONTRACT_ID)" || echo "nothing to commit"
+          git push

@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OrbitTide Escrow — milestone payments on Stellar</title>
+<style>
+  :root{--bg:#0b1020;--card:#141b33;--ink:#e8ecf8;--mut:#9aa6c7;--acc:#ffb347;--ok:#3ddc97;--bad:#ff6b6b;--warn:#ffd166}
+  *{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--ink)}
+  header{padding:48px 20px 8px;max-width:920px;margin:auto}
+  h1{font-size:2.2rem;margin:0 0 8px}h1 span{color:var(--acc)}
+  .sub{color:var(--mut);max-width:640px;line-height:1.55}
+  main{max-width:920px;margin:auto;padding:20px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;margin:18px 0}
+  .card{background:var(--card);border:1px solid #232c4d;border-radius:14px;padding:18px}
+  .card h3{margin:0 0 6px;font-size:1rem}.card p{color:var(--mut);margin:0;line-height:1.5;font-size:.93rem}
+  .badge{display:inline-block;padding:2px 10px;border-radius:999px;font-size:.78rem;font-weight:600}
+  .Funded{background:#23356b}.Released{background:#0d3b2a;color:var(--ok)}.Refunded{background:#3b2a0d;color:var(--warn)}
+  .Disputed{background:#3b0d0d;color:var(--bad)}.Resolved{background:#2a0d3b;color:#c792ea}
+  code{background:#0d1330;padding:2px 6px;border-radius:6px;font-size:.85em;word-break:break-all}
+  pre{background:#0d1330;border-radius:12px;padding:16px;overflow:auto;font-size:.82rem;line-height:1.5}
+  .mono{font-family:ui-monospace,Menlo,monospace;font-size:.85rem;color:var(--mut);word-break:break-all}
+  footer{max-width:920px;margin:auto;padding:8px 20px 48px;color:var(--mut);font-size:.9rem}
+  a{color:var(--acc)}
+</style>
+</head>
+<body>
+<header>
+  <h1>Orbit<span>Tide</span> Escrow</h1>
+  <p class="sub">Milestone escrow for freelancers and AI agents on Stellar. A client locks
+  XLM or USDC in a Soroban contract; the freelancer gets paid when the work lands,
+  the client refunds after the deadline, and a named arbiter can split a dispute.
+  No admin key, no custody, fees are fractions of a cent.</p>
+  <p class="mono" id="contract-line">Contract (testnet): loading…</p>
+</header>
+<main>
+  <div class="grid">
+    <div class="card"><h3>1 · Lock</h3><p>Client creates an escrow with amount, deadline and arbiter. Funds move into the contract, visible to both sides.</p></div>
+    <div class="card"><h3>2 · Release or refund</h3><p>Work approved → freelancer is paid instantly. Deadline passes with no release → client refunds. No ghosting either way.</p></div>
+    <div class="card"><h3>3 · Dispute split</h3><p>Either side can freeze the escrow. The arbiter settles with a basis-point split, e.g. 75/25 for half-finished work.</p></div>
+  </div>
+
+  <h2>Live escrows on testnet</h2>
+  <p class="sub" id="status-line">Reading contract state from Stellar RPC…</p>
+  <div class="grid" id="escrows"></div>
+
+  <h2>Try it from the CLI</h2>
+  <pre id="cli">stellar keys generate alice --network testnet --fund
+stellar contract invoke --id &lt;CONTRACT_ID&gt; --source alice --network testnet -- \
+  create --client &lt;ALICE&gt; --freelancer &lt;BOB&gt; --arbiter &lt;CAROL&gt; \
+  --token CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC \
+  --amount 100000000 --deadline &lt;UNIX_TS&gt; --memo "Milestone 1"
+stellar contract invoke --id &lt;CONTRACT_ID&gt; --source alice --network testnet -- release --id 1</pre>
+</main>
+<footer>Built for Stellar Hacks: Full Orbit 2026 · Open source (MIT) ·
+<a href="https://github.com/Sungkono12/stellar-orbit-escrow">GitHub</a> ·
+Testnet only — no real funds.</footer>
+
+<script type="module">
+const CONTRACT_ID = "CONTRACT_ID_PLACEHOLDER";
+const RPC_URL = "https://soroban-testnet.stellar.org";
+const STATUS = ["Funded","Released","Refunded","Disputed","Resolved"];
+document.getElementById("contract-line").textContent = "Contract (testnet): " + CONTRACT_ID;
+document.getElementById("cli").textContent =
+  document.getElementById("cli").textContent.replaceAll("<CONTRACT_ID>", CONTRACT_ID);
+
+const box = document.getElementById("escrows");
+const line = document.getElementById("status-line");
+try {
+  const sdk = await import("https://cdn.jsdelivr.net/npm/@stellar/stellar-sdk@13/+esm");
+  const server = new sdk.rpc.Server(RPC_URL);
+  const contract = new sdk.Contract(CONTRACT_ID);
+  // Any funded testnet account works as simulation source; use the contract's
+  // own address-shaped placeholder via a throwaway keypair + sequence 0 sim.
+  const source = new sdk.Account(sdk.Keypair.random().publicKey(), "0");
+  async function simulate(method, ...args) {
+    const tx = new sdk.TransactionBuilder(source, { fee: "100", networkPassphrase: sdk.Networks.TESTNET })
+      .addOperation(contract.call(method, ...args)).setTimeout(30).build();
+    const sim = await server.simulateTransaction(tx);
+    if (sdk.rpc.Api.isSimulationError(sim)) throw new Error(sim.error);
+    return sdk.scValToNative(sim.result.retval);
+  }
+  const count = Number(await simulate("count"));
+  line.textContent = count + " escrow(s) created so far. State below is read live from the contract:";
+  for (let id = 1; id <= Math.min(count, 12); id++) {
+    const e = await simulate("get", sdk.nativeToScVal(id, { type: "u64" }));
+    const st = STATUS[Number(e.status)] ?? String(e.status);
+    const xlm = (Number(e.amount) / 1e7).toLocaleString(undefined, { maximumFractionDigits: 7 });
+    const div = document.createElement("div");
+    div.className = "card";
+    div.innerHTML = `<h3>#${id} · ${xlm} XLM <span class="badge ${st}">${st}</span></h3>
+      <p>${e.memo || "(no memo)"}<br>Deadline: ${new Date(Number(e.deadline) * 1000).toLocaleString()}</p>
+      <p class="mono">client ${e.client}<br>freelancer ${e.freelancer}</p>`;
+    box.appendChild(div);
+  }
+  if (!count) line.textContent = "No escrows yet — create the first one with the CLI below.";
+} catch (err) {
+  line.textContent = "Live read unavailable right now (" + err.message + "). The contract and CLI flow below still work; check the contract on stellar.expert testnet.";
+}
+</script>
+</body>
+</html>
